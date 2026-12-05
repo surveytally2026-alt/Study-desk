@@ -1,33 +1,47 @@
 'use strict';
 // Notices: shared change log, release notes, approved issues, and administrator inbox.
 const notice69=modal64('notice69','お知らせ'),tabs69=tEl('div',undefined,'noticeTabs69'),noticeStatus69=tEl('p'),noticeBody69=tEl('div',undefined,'noticeBody69');
-notice69.append(tabs69,noticeStatus69,noticeBody69);noticeStatus69.setAttribute('role','status');tabs69.setAttribute('role','tablist');noticeBody69.setAttribute('role','tabpanel');
+const noticeFooter71=tEl('div',undefined,'noticeFooter71'),noticeClear71=tButton('既読した内容を削除',clearRead71);noticeClear71.hidden=true;noticeFooter71.append(noticeClear71);notice69.append(tabs69,noticeStatus69,noticeBody69,noticeFooter71);noticeStatus69.setAttribute('role','status');tabs69.setAttribute('role','tablist');noticeBody69.setAttribute('role','tabpanel');
 const noticeBtn69=nav64('noticeNav69','お知らせ',()=>{if(!ok64())return;notice69.showModal();selectTab69('activity')});$('profileButton').after(noticeBtn69);
 const noticeBadge69=tEl('span',undefined,'badge64');noticeBadge69.hidden=true;noticeBtn69.append(noticeBadge69);
+let readCutoff71=0,clearBusy71=false;
 let tab69='activity',seq69=0,activityBusy69=false,bannerBusy69=false,lastBanner69=null,noticeUser69=null,seen69=0,unread69=0;
 const labels69={activity:'追加事項',release:'更新情報',issues:'不具合情報',inbox:'問い合わせ内容'};
 function showError69(e){noticeStatus69.textContent=e?.message||String(e)}
 function renderTabs69(){tabs69.replaceChildren();for(const [k,label] of Object.entries(labels69)){if(k==='inbox'&&role!=='admin')continue;const b=tButton(label,()=>selectTab69(k));b.setAttribute('role','tab');b.setAttribute('aria-selected',String(k===tab69));tabs69.append(b)}}
 function noticeCard69(title,body,date){const c=tEl('article',undefined,'noticeCard69');c.append(tEl('strong',title));if(date)c.append(tEl('small','　'+bulletinDate(date)));if(body)c.append(tEl('p',body));return c}
 function empty69(s){noticeBody69.append(tEl('p',s,'muted'))}
-async function selectTab69(k){if(!ok64()||k==='inbox'&&role!=='admin')return;tab69=k;const gen=++seq69,user=memberId;renderTabs69();noticeBody69.replaceChildren();noticeStatus69.textContent='取得中…';try{
+async function selectTab69(k){if(!ok64()||k==='inbox'&&role!=='admin')return;tab69=k;const gen=++seq69,user=memberId;renderTabs69();noticeBody69.replaceChildren();noticeBody69.style.maxHeight='';noticeClear71.hidden=k!=='activity';noticeClear71.disabled=true;readCutoff71=0;noticeStatus69.textContent='取得中…';try{
  if(k==='activity'){
-  const [a,b]=await Promise.all([client.from('sd_activity69').select('id,created_at,category,action,object_id,label').order('id',{ascending:false}).limit(200),client.from('sd_activity_seen69').select('seen_id').eq('user_id',user).maybeSingle()]);const rows=check(a),prior=Number(check(b)?.seen_id||0);if(!valid69(gen,user))return;
-  for(const r of rows){const category=({'管理者共有事項':'お知らせ','管理者からの共有事項':'お知らせ','お知らせ':'お知らせ'})[r.category]||r.category;const title=category+r.action;const label=category==='お知らせ'?'お知らせ':r.label;const c=noticeCard69(title,label,r.created_at);if(Number(r.id)>prior)c.classList.add('unread69');noticeBody69.append(c)}if(!rows.length)empty69('まだ追加・更新された情報はありません。');else {const max=Number(rows[0].id);if(max>prior){check(await client.from('sd_activity_seen69').upsert({user_id:user,seen_id:max},{onConflict:'user_id'}));if(!valid69(gen,user))return;seen69=max;updateBadge69(0)}}
-  noticeBody69.append(tEl('small','最新200件。新着は左に色付きの線で表示します。','muted'));
+  const state=check(await client.from('sd_activity_seen69').select('seen_id,dismissed_id').eq('user_id',user).maybeSingle());
+  const prior=Number(state?.seen_id||0), dismissed=Number(state?.dismissed_id||0);
+  const rows=check(await client.from('sd_activity69').select('id,created_at,category,action,object_id,label').in('action',['追加','更新']).gt('id',dismissed).order('id',{ascending:false}).limit(200));if(!valid69(gen,user))return;
+  for(const g of groupActivity71(rows,prior)){
+    const verb=g.action==='追加'?'追加されました。':'更新されました。';
+    const body=g.labels.join('、')+' が'+verb;
+    const c=noticeCard69(g.category+g.action,body,g.date);if(g.unread)c.classList.add('unread69');noticeBody69.append(c);
+  }
+  if(!rows.length)empty69('まだ追加・更新された情報はありません。');
+  else {const max=Number(rows[0].id);if(max>prior){check(await client.rpc('sd_notice_read71',{p_id:max}));if(!valid69(gen,user))return;}readCutoff71=Math.max(prior,max);seen69=readCutoff71;noticeClear71.disabled=false;pollActivity69()}
+  fitNotices71();
  }else if(k==='release'){
-  const releases=[['v7.0','お知らせ欄と追加事項の表記を統一しました。'],['v6.9','お知らせと科目別・課題別チャットの折りたたみを追加しました。'],['v6.8','アプリ更新ボタン、スマホの表示・ログイン保持、設定メニューを改善しました。'],['v6.7','課題を提出日の行事欄に表示し、アップデート通知を追加しました。'],['v6.6','期限順のアイコン番号、期限切れ表示、アイコンのON/OFFを追加しました。'],['v6.5','参加者全体の課題進捗を円グラフで確認できるようにしました。'],['v6.4','チャット、共有スタンプ、問い合わせを追加しました。']];for(const [v,body] of releases)noticeBody69.append(noticeCard69(v,body));
+  const releases=[['v7.1','追加・更新のお知らせをまとめ、既読済みの通知を整理できるようにしました。'],['v7.0','お知らせ欄と追加事項の表記を統一しました。'],['v6.9','お知らせと科目別・課題別チャットの折りたたみを追加しました。'],['v6.8','アプリ更新ボタン、スマホの表示・ログイン保持、設定メニューを改善しました。'],['v6.7','課題を提出日の行事欄に表示し、アップデート通知を追加しました。'],['v6.6','期限順のアイコン番号、期限切れ表示、アイコンのON/OFFを追加しました。'],['v6.5','参加者全体の課題進捗を円グラフで確認できるようにしました。'],['v6.4','チャット、共有スタンプ、問い合わせを追加しました。']];for(const [v,body] of releases)noticeBody69.append(noticeCard69(v,body));
  }else if(k==='issues'){
   const rows=check(await client.from('sd_issues69').select('id,body,status,updated_at').order('updated_at',{ascending:false}).limit(200));if(!valid69(gen,user))return;if(role==='admin')noticeBody69.append(tButton('＋ 不具合情報を登録',()=>issueEdit69(null,null)));if(!rows.length)empty69('現在公開されている不具合情報はありません。');for(const r of rows){const c=noticeCard69(r.status,r.body,r.updated_at);if(role==='admin'){c.append(tButton('編集',()=>issueEdit69(r,null)),tButton('削除',async()=>{if(!confirm('公開中の不具合情報を削除しますか？'))return;try{check(await client.from('sd_issues69').delete().eq('id',r.id).select('id').single());selectTab69('issues')}catch(e){showError69(e)}}))}noticeBody69.append(c)}
  }else if(k==='inbox'){
   const [a,b,c]=await Promise.all([client.from('sd_inquiries').select('id,body,created_at,sd_profiles(nickname)').order('created_at',{ascending:false}).limit(200),client.rpc('sd_issue_links69'),client.from('sd_issues69').select('id,body,status,updated_at')]);const rows=check(a),links=new Map(check(b).map(x=>[x.inquiry_id,x.issue_id])),issues=new Map(check(c).map(x=>[x.id,x]));if(!valid69(gen,user)||role!=='admin')return;if(!rows.length)empty69('問い合わせはありません。');for(const r of rows){const issue=issues.get(links.get(r.id));const card=noticeCard69(r.sd_profiles?.nickname||'参加者',r.body,r.created_at);card.append(tEl('small',issue?'公開済み：'+issue.status:'未公開'),tButton(issue?'公開内容を編集':'不具合として確認・公開',()=>issueEdit69(issue||null,r)));noticeBody69.append(card)}
  }
- if(valid69(gen,user))noticeStatus69.textContent='';
+ if(valid69(gen,user)){noticeStatus69.textContent='';fitNotices71()}
  }catch(e){if(valid69(gen,user))showError69(e)}}
+// Group by type, action and read state, preserving the most recent event order.
+function groupActivity71(rows,prior){const groups=new Map();for(const r of rows){if(!['追加','更新'].includes(r.action))continue;const category=({'管理者共有事項':'お知らせ','管理者からの共有事項':'お知らせ'})[r.category]||r.category;const unread=Number(r.id)>prior;const key=JSON.stringify([category,r.action,unread]);if(!groups.has(key))groups.set(key,{category,action:r.action,unread,date:r.created_at,labels:[],ids:new Set()});const g=groups.get(key);const label=String(r.label||category).replace(/管理者(からの)?共有事項/g,'お知らせ');const oid=r.object_id||String(r.id);if(!g.ids.has(oid)){g.ids.add(oid);g.labels.push(label)}}return [...groups.values()]}
+function fitNotices71(){noticeBody69.style.maxHeight='';if(!notice69.open)return;const cards=noticeBody69.querySelectorAll('.noticeCard69');if(cards.length>5){const first=cards[0].getBoundingClientRect(),fifth=cards[4].getBoundingClientRect();noticeBody69.style.maxHeight=`min(60dvh, ${Math.ceil(fifth.bottom-first.top+18)}px)`}}
+window.addEventListener('resize',fitNotices71);
+async function clearRead71(){if(clearBusy71||!ok64()||tab69!=='activity'||!readCutoff71)return;if(!confirm('既読したお知らせを自分の一覧から削除しますか？ 他の利用者のお知らせには影響しません。'))return;const user=memberId,cutoff=readCutoff71;clearBusy71=true;noticeClear71.disabled=true;try{check(await client.rpc('sd_notice_dismiss71',{p_id:cutoff}));if(user===memberId&&notice69.open&&tab69==='activity')await selectTab69('activity')}catch(e){if(user===memberId){showError69(e);noticeClear71.disabled=false}}finally{clearBusy71=false}}
 function valid69(gen,user){return gen===seq69&&user===memberId&&ok64()&&notice69.open}
 notice69.addEventListener('close',()=>{seq69++;noticeBody69.replaceChildren();noticeStatus69.textContent='';pollActivity69()});
 function updateBadge69(n){unread69=n;noticeBadge69.textContent=n>99?'99+':String(n);noticeBadge69.hidden=!n}
-async function pollActivity69(){if(!ok64()||activityBusy69)return;activityBusy69=true;const user=memberId;try{const s=check(await client.from('sd_activity_seen69').select('seen_id').eq('user_id',user).maybeSingle());const n=Number(s?.seen_id||0);const r=await client.from('sd_activity69').select('id',{count:'exact',head:true}).gt('id',n);check(r);if(user===memberId&&ok64()){seen69=n;updateBadge69(r.count||0)}}catch(e){console.debug('notice unavailable',e)}finally{activityBusy69=false}}
+async function pollActivity69(){if(!ok64()||activityBusy69)return;activityBusy69=true;const user=memberId;try{const s=check(await client.from('sd_activity_seen69').select('seen_id').eq('user_id',user).maybeSingle());const n=Number(s?.seen_id||0);const r=await client.from('sd_activity69').select('id',{count:'exact',head:true}).gt('id',n).in('action',['追加','更新']);check(r);if(user===memberId&&ok64()){seen69=n;updateBadge69(r.count||0)}}catch(e){console.debug('notice unavailable',e)}finally{activityBusy69=false}}
 // Approval is explicit; the public summary is separately written by an admin.
 const issueDialog69=modal64('issueDialog69','不具合情報の公開'),issueForm69=tEl('form'),issueSource69=tEl('p',undefined,'muted'),issueText69=tEl('textarea'),issueStatus69=tEl('select'),issueMsg69=tEl('p'),issueSave69=tEl('button','公開・保存','primary');
 issueText69.required=true;issueText69.maxLength=2000;issueText69.placeholder='確認した不具合の内容を、個人情報を含めずに記載してください。';for(const s of ['確認済み','対応中','解決済み'])issueStatus69.add(new Option(s,s));issueSave69.type='submit';issueForm69.append(issueSource69,tEl('label','公開する内容'),issueText69,tEl('label','対応状況'),issueStatus69,issueMsg69,issueSave69);issueDialog69.append(issueForm69);
