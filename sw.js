@@ -1,4 +1,4 @@
-const BUILD=75,CACHE='study-desk-v'+BUILD,CDN='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/';
+const BUILD=76,CACHE='study-desk-v'+BUILD,CDN='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/';
 const SCRIPTS=['app.js','v3.js','v4.js','v5.js','v6.js','v62.js','v64.js','v65.js','v66.js','v67.js','v69.js'];
 const CORE=['./index.html','./config.js','./manifest.webmanifest','./icon-192.png','./icon-512.png',...SCRIPTS.map(x=>'./'+x+'?v='+BUILD)];
 self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await Promise.all(CORE.map(async u=>{const r=await fetch(u,{cache:'reload'});if(!r.ok)throw Error(u);await c.put(u,r)}));await self.skipWaiting()})()));
