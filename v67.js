@@ -41,6 +41,31 @@ const SDLayout67 = (()=>{
       if(!bad&&Object.keys(cells).length)return cells;
     }return null;
   }
+  // v7.5: recover date rows independently on each page. Require a calendar-
+  // consistent weekday sequence; never extrapolate into unverified columns.
+  function auto75(g,boxes,month){
+    if(!/^\d{4}-\d{2}$/.test(month||''))return null;
+    const days='日月火水木金土', candidates=[];
+    const weekday=x=>{const v=x.text.replace(/[()（）]/g,'').replace(/曜日$|曜$/g,'');return /^[日月火水木金土]$/.test(v)?days.indexOf(v):-1};
+    for(let i=0;i+3<g.rows.length&&i<18;i++){
+      const t=g.rows[i]/g.h,b=g.rows[i+1]/g.h,wb=g.rows[i+2]/g.h,eb=g.rows[i+3]/g.h;
+      if(t>.45||b-t>.07||wb-b>.09||eb-wb>.19)continue;
+      const cuts=g.cuts(t,b),event={i:i+2,t:wb,b:eb};if(cuts.length<4)continue;
+      const dateRow=boxes.filter(x=>x.y>t&&x.y<b),weekRow=boxes.filter(x=>x.y>b&&x.y<wb);
+      const months=dateRow.filter(x=>/^\d{1,2}月$/.test(x.text));if(months.some(x=>Number(x.text.slice(0,-1))!==Number(month.slice(-2))))continue;
+      const dates=new Map(),weeks=new Map();let bad=false;
+      for(const x of dateRow){if(!/^\d{1,2}日?$/.test(x.text))continue;const d=Number(x.text.replace('日','')),j=g.colIndex(cuts,x.x);if(j<0||d<1||d>31)continue;if(dates.has(j)&&dates.get(j)!==d)bad=true;dates.set(j,d)}
+      for(const x of weekRow){const d=weekday(x),j=g.colIndex(cuts,x.x);if(d<0||x.text.length>3||j<0)continue;if(weeks.has(j)&&weeks.get(j)!==d)bad=true;weeks.set(j,d)}
+      if(bad||dates.size<2||weeks.size<3)continue;
+      const entries=[...dates].filter(([j])=>weeks.has(j)).sort((a,b)=>a[0]-b[0]);if(entries.length<2)continue;
+      const [first,day]=entries[0], [last,end]=entries.at(-1);if(last-first!==end-day||end-day<2)continue;
+      if(entries.some(([j,d])=>d!==day+j-first))continue;
+      const cells={};let verified=0;
+      for(let j=first;j<=last;j++){const d=day+j-first,key=month+'-'+String(d).padStart(2,'0');if(!validDate(key)||!weeks.has(j)||new Date(key+'T00:00:00Z').getUTCDay()!==weeks.get(j)||(dates.has(j)&&dates.get(j)!==d)){bad=true;break}const r=g.eventCell(cuts,j,event);if(!r){bad=true;break}cells[key]=r;verified++}
+      if(!bad&&verified>=3)candidates.push(cells);
+    }
+    if(candidates.length!==1)return null;return candidates[0];
+  }
   function calibrate(g,points,dates){if(points.length!==3||!dates.length)return null;const a=g.band(points[0].y),b=g.band(points[1].y),ev=g.band(points[2].y);if(!a||!b||!ev||a.i!==b.i||ev.i!==a.i+2)return null;const c=g.cuts(a.t,a.b),first=g.colIndex(c,points[0].x),last=g.colIndex(c,points[1].x);if(first<0||last<first||last-first+1!==dates.length)return null;const cells={};for(let i=first;i<=last;i++){const r=g.eventCell(c,i,ev);if(!r)return null;cells[dates[i-first]]=r}return cells}
   // Conservative blank-space fitting against the actual PDF pixels. An undetectable
   // or fully occupied cell is omitted rather than moving an icon over the text.
@@ -57,7 +82,7 @@ const SDLayout67 = (()=>{
       for(const p of points){const area={l:p.x-hw,r:p.x+hw,t:p.y-hh,b:p.y+hh};if(used.some(r=>overlaps(area,r))||avoid.some(r=>overlaps(area,r)))continue;if(mask.empty(area.l,area.t,area.r,area.b))return {x:p.x,y:p.y,w,h,font,area}}
     }return null;
   }
-  return {validDate,dateRange,validRect,overlaps,grid,raster,vectorBoxes,auto,calibrate,fit};
+  return {validDate,dateRange,validRect,overlaps,grid,raster,vectorBoxes,auto,auto75,calibrate,fit};
 })();
 const validDate67=SDLayout67.validDate;
 function markerDoc67(n){if(n.kind!=='課題')return n.doc;if(!validDate67(n.due))return null;const d=docs.find(d=>d.id===n.doc);if(!d)return null;const m=n.due.slice(0,7);if(monthOf(d)===m)return d.id;const matches=docs.filter(d=>monthOf(d)===m);return matches.length===1?matches[0].id:null}
@@ -69,7 +94,7 @@ async function prepareRender67(d,bytes,token){const hash=Array.from(new Uint8Arr
   if(shared&&role&&memberId){try{const rows=check(await client.from('sd_timetable_layout').select('page_no,cells').eq('doc_id',d.id).eq('pdf_hash',hash));for(const r of rows||[]){const cells=normalizeCells67(r.cells);if(cells)c.layouts.set(r.page_no,cells)}}catch(e){c.error=true;console.warn('日付欄設定の取得',e)}}else if(!shared){try{const rows=JSON.parse(localStorage.getItem(localLayoutKey67(d.id,hash))||'{}');for(const [p,v] of Object.entries(rows)){const cells=normalizeCells67(v);if(cells)c.layouts.set(Number(p),cells)}}catch{}}
   if(token!==seq)return c;context67=c;pageInfo67=new WeakMap();if(calibration67&&(calibration67.doc!==c.doc||calibration67.hash!==c.hash))cancelCalibration67('PDFが切り替わったため日付欄設定を中止しました。');return c;
 }
-function registerPage67(wrap,canvas,vp,items,page,c){if(c!==context67||c.token!==seq)return;const layer=wrap.querySelector('.layer'),info={page,wrap,canvas,layer,boxes:[],cells:null,grid:null,masks:new Map(),anchors:new Map()};try{info.boxes=SDLayout67.vectorBoxes(vp,items);info.grid=SDLayout67.raster(canvas);info.cells=c.layouts.get(page)||SDLayout67.auto(info.grid,info.boxes,c.month)}catch(e){console.warn('日付欄認識',e);info.cells=c.layouts.get(page)||null}pageInfo67.set(wrap,info);c.pages.push(info);
+function registerPage67(wrap,canvas,vp,items,page,c){if(c!==context67||c.token!==seq)return;const layer=wrap.querySelector('.layer'),info={page,wrap,canvas,layer,boxes:[],cells:null,grid:null,masks:new Map(),anchors:new Map()};try{info.boxes=SDLayout67.vectorBoxes(vp,items);info.grid=SDLayout67.raster(canvas);info.cells=c.layouts.get(page)||SDLayout67.auto(info.grid,info.boxes,c.month)||SDLayout67.auto75(info.grid,info.boxes,c.month)}catch(e){console.warn('日付欄認識',e);info.cells=c.layouts.get(page)||null}pageInfo67.set(wrap,info);c.pages.push(info);
   const previous=layer.onclick;layer.onclick=e=>{if(calibration67){e.preventDefault();e.stopPropagation();if(role==='admin')calibrationTap67(info,e);return}previous?.(e)};
 }
 function finishRender67(c){if(c===context67&&c.token===seq){c.complete=true;pins();updateLayoutStatus67()}}
