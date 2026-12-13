@@ -26,8 +26,8 @@
  const definitions={
  bulletin:{table:'sd_bulletins',cols:'id,body,attachment_name,attachment_path,created_at',fields:['body','attachment_name']},
  chat:{table:'sd_chat',cols:'id,room,body,created_at',fields:['body','room']},
- test:{table:'sd_test_files',cols:'id,subject,reading,comment,filename,created_at',fields:['subject','reading','comment','filename'],file:true},
- shared:{table:'sd_shared81_files',cols:'id,subject,reading,comment,filename,created_at',fields:['subject','reading','comment','filename'],file:true},
+ test:{table:'sd_test_files',cols:'id,subject,reading,comment,filename,path911,created_at',fields:['subject','reading','comment','filename'],file:true},
+ shared:{table:'sd_shared81_files',cols:'id,subject,reading,comment,filename,path911,created_at',fields:['subject','reading','comment','filename'],file:true},
  exam:{table:'sd_exams91',cols:'id,subject,exam_date,scope,format,items',fields:['subject','scope','format','items']}
  };
  const key=(kind,id)=>kind+':'+id;
@@ -35,7 +35,7 @@
  function star(kind,id,favs){const b=btn(favs.has(key(kind,id))?'★ お気に入り解除':'☆ お気に入り',async()=>{const u=memberId;if(!active(u))return;b.disabled=true;try{const k=key(kind,id);if(favs.has(k)){check(await client.from('sd_favorites91').delete().eq('member_id',u).eq('kind',kind).eq('object_id',id));favs.delete(k)}else{check(await client.from('sd_favorites91').upsert({member_id:u,kind,object_id:id}));favs.add(k)}if(active(u)){b.textContent=favs.has(k)?'★ お気に入り解除':'☆ お気に入り';if(onlyFavorites&&search.open&&!favs.has(k))b.closest('article')?.remove()}}catch(e){if(active(u))alert(errorText(e))}finally{b.disabled=false}});return b}
  function baseQuery(def){let r=client.from(def.table).select(def.cols);if(def.file)r=r.eq('ready',true).is('deleted_at',null);return r}
  const matches=(v,t)=>plain(v).toLocaleLowerCase().includes(t.toLocaleLowerCase());
- async function download(kind,r,b){const u=memberId;b.disabled=true;try{const bucket=kind==='test'?'sd-test-private':'sd-shared81-private';const data=check(await client.storage.from(bucket).download(r.id));if(!active(u))return;const url=URL.createObjectURL(data),a=el('a');a.href=url;a.download=r.filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}catch(e){if(active(u))alert(errorText(e))}finally{b.disabled=false}}
+ async function download(kind,r,b){const u=memberId;b.disabled=true;try{const bucket=kind==='test'?'sd-test-private':'sd-shared81-private';const data=check(await client.storage.from(bucket).download(r.path911||r.id));if(!active(u))return;const url=URL.createObjectURL(data),a=el('a');a.href=url;a.download=r.filename;document.body.append(a);a.click();a.remove();await window.sdCount911(kind,r.id);setTimeout(()=>URL.revokeObjectURL(url),60000)}catch(e){if(active(u))alert(errorText(e))}finally{b.disabled=false}}
  function display(kind,r,favs){const card=el('article');card.className='item';card.style.overflowWrap='anywhere';const title=kind==='note'?[r.due,subjectOf(r),r.title].filter(Boolean).join(' ／ '):kind==='bulletin'?'周知事項 '+String(r.created_at||'').slice(0,10):kind==='chat'?'チャット '+title64(r.room):kind==='exam'?'試験 '+r.exam_date+' '+r.subject:r.subject+' ／ '+r.filename;card.append(el('strong',plain(title)));const text=kind==='note'?r.note:kind==='chat'||kind==='bulletin'?r.body:kind==='exam'?[r.scope,r.format,r.items].filter(Boolean).join('\n'):r.comment;if(text){const p=el('p');p.style.whiteSpace='pre-wrap';richRender89(p,text);card.append(p)}
  if(kind==='note')card.append(btn('詳細',()=>{search.close();const n=notes.find(x=>x.id===r.id);if(n)openEdit(n);else alert('課題が削除されています。')}));
  if(kind==='chat'&&r.room)card.append(btn('チャットを開く',()=>{search.close();openRoom64(r.room)}));
