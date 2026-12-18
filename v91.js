@@ -40,7 +40,7 @@
  if(kind==='note')card.append(btn('詳細',()=>{search.close();const n=notes.find(x=>x.id===r.id);if(n)openEdit(n);else alert('課題が削除されています。')}));
  if(kind==='chat'&&r.room)card.append(btn('チャットを開く',()=>{search.close();openRoom64(r.room)}));
  if(kind==='bulletin'&&r.attachment_path){const b=btn('添付：'+r.attachment_name,()=>bulletinDownload82(r,b));card.append(b)}
- if(kind==='test'||kind==='shared'){const b=btn('ダウンロード',()=>download(kind,r,b));card.append(b);if(kind==='test')card.append(btn('資料チャット',()=>{search.close();openRoom64('file:'+r.id)}));}
+ if(kind==='test'||kind==='shared'){const b=btn('ダウンロード',()=>download(kind,r,b));card.append(btn('プレビュー',()=>window.sdPreview94(kind,r)),b);if(kind==='test')card.append(btn('資料チャット',()=>{search.close();openRoom64('file:'+r.id)}));}
  if(kind==='exam')card.append(btn('試験管理を開く',()=>{search.close();openExams()}));
  if(kind!=='chat')card.append(star(kind,r.id,favs));results.append(card);}
  async function find(favoriteMode=false){const u=memberId,n=++serial;onlyFavorites=favoriteMode;results.replaceChildren();status.textContent='取得中…';if(!active(u))return;const term=q.value.trim(),type=category.value;if(!favoriteMode&&!term){status.textContent='検索語を入力してください。';return}try{const favs=await fetchFav();if(!active(u)||n!==serial||!search.open)return;const local=notes.filter(r=>(type==='all'||type==='note')&&(favoriteMode?favs.has(key('note',r.id)):[r.title,r.subject,r.note,r.due].some(v=>matches(v,term)))).sort(taskOrder89);for(const r of local.slice(0,100))display('note',r,favs);let partial=local.length>100;const jobs=Object.entries(definitions).filter(([k])=>type==='all'||type===k).filter(([k])=>!favoriteMode||k!=='chat');
